@@ -1,0 +1,46 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@theme {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  
+  --color-accent: #3B82F6;
+  --color-card-bg: rgba(255, 255, 255, 0.03);
+  --color-card-border: rgba(255, 255, 255, 0.08);
+}
+
+@layer base {
+  :root {
+    --bg: #050608;
+    --text-main: #E5E7EB;
+    --text-dim: #9CA3AF;
+  }
+  
+  body {
+    background-color: var(--bg);
+    background-image: 
+      radial-gradient(circle at 0% 0%, #1e1b4b 0%, transparent 50%),
+      radial-gradient(circle at 100% 100%, #111827 0%, transparent 50%);
+    color: var(--text-main);
+  }
+
+  * {
+    @apply border-white/5;
+  }
+}
+
+@layer utilities {
+  .glass {
+    @apply bg-white/[0.02] backdrop-blur-[20px] border border-white/10;
+  }
+  .hustle-card {
+    @apply bg-white/[0.03] backdrop-blur-[10px] border border-white/10 rounded-2xl p-6 transition-all hover:bg-white/[0.05] hover:border-white/20;
+  }
+  .glass-panel {
+    @apply bg-white/[0.03] border border-white/10 rounded-[20px] backdrop-blur-[15px] p-6;
+  }
+  .accent-shadow {
+    box-shadow: 0 0 15px rgba(59, 130, 246, 0.3);
+  }
+}

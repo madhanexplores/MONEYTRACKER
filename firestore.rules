@@ -1,0 +1,167 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Phase 3: Primitive Definitions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isDataOwner() {
+      return isSignedIn() && request.auth.uid == resource.data.userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // 1. Mandatory Size Enforcements & Type Safety
+    function isValidUser(data, isUpdate) {
+      return data.userId == request.auth.uid 
+        && data.email is string && data.email.size() <= 256
+        && (isUpdate ? data.createdAt == existing().createdAt : data.createdAt == request.time)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidTransaction(data, isUpdate) {
+      return data.userId == request.auth.uid
+        && data.type in ['income', 'expense']
+        && data.amount is number && data.amount > 0
+        && data.category is string && data.category.size() <= 100
+        && (isUpdate ? data.createdAt == existing().createdAt : data.createdAt == request.time)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidGoal(data, isUpdate) {
+      return data.userId == request.auth.uid
+        && data.title is string && data.title.size() <= 200
+        && data.targetAmount is number && data.targetAmount > 0
+        && data.currentAmount is number && data.currentAmount >= 0
+        && (isUpdate ? data.createdAt == existing().createdAt : data.createdAt == request.time)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidProject(data, isUpdate) {
+      return data.userId == request.auth.uid
+        && data.title is string && data.title.size() <= 200
+        && data.status in ['Pending', 'In Progress', 'Completed']
+        && data.progress is number && data.progress >= 0 && data.progress <= 100
+        && (isUpdate ? data.createdAt == existing().createdAt : data.createdAt == request.time)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidClient(data, isUpdate) {
+      return data.userId == request.auth.uid
+        && data.name is string && data.name.size() <= 200
+        && (isUpdate ? data.createdAt == existing().createdAt : data.createdAt == request.time)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidWorkout(data, isUpdate) {
+      return data.userId == request.auth.uid
+        && data.exercises is list && data.exercises.size() <= 50
+        && (isUpdate ? data.createdAt == existing().createdAt : data.createdAt == request.time)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidJournal(data, isUpdate) {
+      return data.userId == request.auth.uid
+        && data.content is string && data.content.size() <= 10000
+        && (isUpdate ? data.createdAt == existing().createdAt : data.createdAt == request.time)
+        && data.updatedAt == request.time;
+    }
+
+    // Phase 4: Fortress Rules
+    
+    // Users Collection
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow create: if isOwner(userId) && isValidId(userId) && isValidUser(incoming(), false);
+      allow update: if isOwner(userId) && isValidId(userId)
+        && isValidUser(incoming(), true)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']);
+    }
+
+    // Transactions Collection
+    match /transactions/{transactionId} {
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow get: if isDataOwner() && isValidId(transactionId);
+      allow create: if isValidId(transactionId) && isValidTransaction(incoming(), false);
+      allow update: if isDataOwner() && isValidId(transactionId)
+        && isValidTransaction(incoming(), true)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['amount', 'category', 'type', 'description', 'date', 'updatedAt']);
+      allow delete: if isDataOwner() && isValidId(transactionId);
+    }
+
+    // Goals Collection
+    match /goals/{goalId} {
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow get: if isDataOwner() && isValidId(goalId);
+      allow create: if isValidId(goalId) && isValidGoal(incoming(), false);
+      allow update: if isDataOwner() && isValidId(goalId)
+        && isValidGoal(incoming(), true)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'targetAmount', 'currentAmount', 'category', 'updatedAt']);
+      allow delete: if isDataOwner() && isValidId(goalId);
+    }
+
+    // Projects Collection
+    match /projects/{projectId} {
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow get: if isDataOwner() && isValidId(projectId);
+      allow create: if isValidId(projectId) && isValidProject(incoming(), false);
+      allow update: if isDataOwner() && isValidId(projectId)
+        && isValidProject(incoming(), true)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'status', 'progress', 'budget', 'deadline', 'clientName', 'updatedAt']);
+      allow delete: if isDataOwner() && isValidId(projectId);
+    }
+
+    // Clients Collection
+    match /clients/{clientId} {
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow get: if isDataOwner() && isValidId(clientId);
+      allow create: if isValidId(clientId) && isValidClient(incoming(), false);
+      allow update: if isDataOwner() && isValidId(clientId)
+        && isValidClient(incoming(), true)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'phone', 'company', 'updatedAt']);
+      allow delete: if isDataOwner() && isValidId(clientId);
+    }
+
+    // Workouts Collection
+    match /workouts/{workoutId} {
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow get: if isDataOwner() && isValidId(workoutId);
+      allow create: if isValidId(workoutId) && isValidWorkout(incoming(), false);
+      allow update: if isDataOwner() && isValidId(workoutId)
+        && isValidWorkout(incoming(), true)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['exercises', 'notes', 'date', 'updatedAt']);
+      allow delete: if isDataOwner() && isValidId(workoutId);
+    }
+
+    // Journal Entries Collection
+    match /journalEntries/{journalId} {
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow get: if isDataOwner() && isValidId(journalId);
+      allow create: if isValidId(journalId) && isValidJournal(incoming(), false);
+      allow update: if isDataOwner() && isValidId(journalId)
+        && isValidJournal(incoming(), true)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['content', 'mood', 'date', 'updatedAt']);
+      allow delete: if isDataOwner() && isValidId(journalId);
+    }
+  }
+}
